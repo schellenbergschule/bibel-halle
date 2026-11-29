@@ -1298,26 +1298,138 @@ function showApp(){$('#auth').classList.add('hidden');$('#shell').classList.remo
 function userInitial(){const n=(user?.username||'?').trim();return user?.equippedShopImage?`<img class="top-profile-image" src="${displayAssetUrl(user.equippedShopImage)}" alt="Profilbild">`:esc(user?.equippedEmoji||(n[0]||'?').toUpperCase())}
 function notificationBadge(count){return count?`<span style="display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;margin-left:5px;border-radius:999px;background:#dc2626;color:white;font-size:.72rem;font-weight:900;line-height:1">${count}</span>`:''}
 function adminNotificationCount(){return ORDERS.filter(o=>o.status==='new').length+PASSWORD_RESET_REQUESTS.filter(r=>r.status==='new').length}
-function renderNav(){const arr=[...nav,...(isContentAdmin()?[['admin','🛡️',isMainAdmin()?'Admin':'Inhalte']]:[])];$('#desktop-nav').innerHTML='';$('#mobile-nav').innerHTML=arr.map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}"><div>${n[1]}</div><span>${n[2]}</span>${n[0]==='winter'?'<small style="display:block;font-size:.55rem;line-height:1;margin-top:3px;opacity:.72;font-weight:600">Ab 17. Dezember</small>':''}${n[0]==='admin'?notificationBadge(adminNotificationCount()):''}</button>`).join('');$('#app-topbar').innerHTML=`<div class="topbar-inner"><div class="top-brand"><img class="brand-logo top-brand-logo" src="assets/logo_bibel-halle.png" alt=""> Bibel-Halle <small style="font-size:.62rem;opacity:.7">v160</small></div><nav class="top-links">${arr.map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}"><span>${n[1]} ${n[2]}</span>${n[0]==='winter'?'<small style="display:block;font-size:.65rem;line-height:1;margin-top:8px;opacity:.72;font-weight:600">Ab 17. Dezember</small>':''}${n[0]==='admin'?notificationBadge(adminNotificationCount()):''}</button>`).join('')}</nav><div class="top-coins">🪙 ${user.coins||0}</div><div class="top-user-initial ${user.equippedEmoji||user.equippedShopImage?'equipped-emoji':''}" title="${esc(user.username)}">${userInitial()}</div></div>`;document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{
-  if(b.dataset.page==='winter'){
-    const now=new Date();
-    const available=new Date(now.getFullYear(),11,17);
+function renderNav(){
+  const winterAvailable=new Date()>=new Date(2026,11,17);
 
-    if(now<available)return;
+  const arr=[
+    ...nav,
+    ...(isContentAdmin()?[['admin','🛡️',isMainAdmin()?'Admin':'Inhalte']]:[])
+  ];
 
-    window.open('winterdorf/','_blank');
-    return;
-  }
+  const navSubtitle=n=>{
+    if(n[0]==='winter'){
+      return winterAvailable?'Jetzt spielen':'Ab 17. Dezember';
+    }
+    return 'Platzhalter';
+  };
 
-  page=b.dataset.page;
-  gameState=null;
-  openBookId=null;
-  window.scrollTo({top:0,left:0,behavior:'auto'});
-  document.querySelector('.main')?.scrollTo?.({top:0,left:0,behavior:'auto'});
-  renderNav();
-  render();
-});
-updateChrome()}
+  const subtitleVisibility=n=>n[0]==='winter'?'visible':'hidden';
+
+  $('#desktop-nav').innerHTML='';
+
+  $('#mobile-nav').innerHTML=arr.map(n=>`
+    <button
+      data-page="${n[0]}"
+      class="${page===n[0]?'active':''} ${n[0]==='winter'&&!winterAvailable?'winter-locked':''}"
+      ${n[0]==='winter'&&!winterAvailable?'aria-disabled="true"':''}
+    >
+      <div>${n[1]}</div>
+      <span>${n[2]}</span>
+      <small style="
+        display:block;
+        min-height:.55rem;
+        margin-top:3px;
+        font-size:.55rem;
+        line-height:1;
+        font-weight:600;
+        opacity:.72;
+        visibility:${subtitleVisibility(n)};
+      ">${navSubtitle(n)}</small>
+      ${n[0]==='admin'?notificationBadge(adminNotificationCount()):''}
+    </button>
+  `).join('');
+
+  $('#app-topbar').innerHTML=`
+    <div class="topbar-inner">
+      <div class="top-brand">
+        <img
+          class="brand-logo top-brand-logo"
+          src="assets/logo_bibel-halle.png"
+          alt=""
+        >
+        Bibel-Halle
+        <small style="font-size:.62rem;opacity:.7">v160</small>
+      </div>
+
+      <nav class="top-links">
+        ${arr.map(n=>`
+          <button
+            data-page="${n[0]}"
+            class="${page===n[0]?'active':''} ${n[0]==='winter'&&!winterAvailable?'winter-locked':''}"
+            ${n[0]==='winter'&&!winterAvailable?'aria-disabled="true"':''}
+            style="${n[0]==='winter'&&!winterAvailable?'cursor:not-allowed;':''}"
+          >
+            <span style="
+              display:flex;
+              align-items:center;
+              justify-content:center;
+              gap:.35rem;
+              white-space:nowrap;
+            ">
+              <span>${n[1]}</span>
+              <span>${n[2]}</span>
+            </span>
+
+            <small style="
+              display:block;
+              min-height:.65rem;
+              margin-top:8px;
+              font-size:.65rem;
+              line-height:1;
+              font-weight:600;
+              opacity:.72;
+              visibility:${subtitleVisibility(n)};
+            ">${navSubtitle(n)}</small>
+
+            ${n[0]==='admin'?notificationBadge(adminNotificationCount()):''}
+          </button>
+        `).join('')}
+      </nav>
+
+      <div class="top-coins">🪙 ${user.coins||0}</div>
+
+      <div
+        class="top-user-initial ${user.equippedEmoji||user.equippedShopImage?'equipped-emoji':''}"
+        title="${esc(user.username)}"
+      >
+        ${userInitial()}
+      </div>
+    </div>
+  `;
+
+  document.querySelectorAll('[data-page]').forEach(b=>{
+    b.onclick=()=>{
+      if(b.dataset.page==='winter'){
+        if(!winterAvailable)return;
+
+        window.open('winterdorf/','_blank');
+        return;
+      }
+
+      page=b.dataset.page;
+      gameState=null;
+      openBookId=null;
+
+      window.scrollTo({
+        top:0,
+        left:0,
+        behavior:'auto'
+      });
+
+      document.querySelector('.main')?.scrollTo?.({
+        top:0,
+        left:0,
+        behavior:'auto'
+      });
+
+      renderNav();
+      render();
+    };
+  });
+
+  updateChrome();
+}
+ 
 function updateChrome(){$('#coin-chip').textContent=`🪙 ${user.coins||0} Coins`;$('#mobile-coins').textContent=`${user.coins||0} 🪙`}
 function head(icon,title,sub){return `<div class="page-head"><div class="ico">${icon}</div><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></div>`}
 function render(){updateChrome();if(page==='library')renderLibrary();if(page==='shop')renderShop();if(page==='room')renderRoom();if(page==='profile')renderProfile();if(page==='admin')renderAdmin();requestAnimationFrame(appendSiteImprint)}
