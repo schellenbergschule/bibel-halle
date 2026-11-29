@@ -1299,7 +1299,7 @@ function userInitial(){const n=(user?.username||'?').trim();return user?.equippe
 function notificationBadge(count){return count?`<span style="display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;margin-left:5px;border-radius:999px;background:#dc2626;color:white;font-size:.72rem;font-weight:900;line-height:1">${count}</span>`:''}
 function adminNotificationCount(){return ORDERS.filter(o=>o.status==='new').length+PASSWORD_RESET_REQUESTS.filter(r=>r.status==='new').length}
 function renderNav(){
-  const winterAvailable=new Date()>=new Date(2026,10,29);
+  const winterAvailable=new Date()>=new Date(2026,11,17);
 
   const arr=[
     ...nav,
