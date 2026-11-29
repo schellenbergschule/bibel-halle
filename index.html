@@ -1290,7 +1290,7 @@ const BIBLE_ORDER=['1. mose','2. mose','3. mose','4. mose','5. mose','josua','ri
 function bibleOrder(book){const t=canonicalBookTitle(book?.title),i=BIBLE_ORDER.findIndex(x=>t===x||t.startsWith(x+' '));return i<0?999:i}
 function gameSectionOrder(book,g){const ids=(g.requiredSectionIds||[]).map(requiredSectionId),idx=ids.map(id=>(book.sections||[]).findIndex(x=>[x.id,x.reference,x.title].some(v=>String(v||'')===id))).filter(i=>i>=0);return idx.length?Math.max(...idx):-1}
 async function loadContent(){const siteSnap=await getDoc(doc(db,'config','site'));if(siteSnap.exists())SITE_INFO={...SITE_INFO,...siteSnap.data()};const awardSnap=await getDoc(doc(db,'config','awards'));if(awardSnap.exists())AWARDS={...AWARDS,...awardSnap.data()};const shopSnap=await getDoc(doc(db,'config','shop'));CUSTOM_SHOP=shopSnap.exists()?(shopSnap.data().items||[]):[];EMOJI_SHOP=shopSnap.exists()?(shopSnap.data().emojis||[]):[];if(!EMOJI_SHOP.length)EMOJI_SHOP=DEFAULT_EMOJIS.map(x=>({...x}));ORDERS=[];PASSWORD_RESET_REQUESTS=[];if(user?.role==='admin'){const orderSnap=await getDocs(collection(db,'orders'));ORDERS=orderSnap.docs.map(d=>({id:d.id,...d.data()}));try{const rr=await adminApiGet('/admin/password-reset-requests');PASSWORD_RESET_REQUESTS=rr.requests||[]}catch(err){console.error('Passwortanfragen konnten nicht vorgeladen werden',err)}}const snap=await getDocs(collection(db,'books'));const legacyUpdates=[];BOOKS=snap.docs.map(d=>{const book={id:d.id,...d.data()};for(const [rank,path] of Object.entries(book.trophyRankImages||{})){const version=book.trophyRankImageVersions?.[rank];if(path&&version)ASSET_CACHE_VERSIONS.set(path,version)}for(const badge of book.badges||[])for(const [rank,path] of Object.entries(badge.rankImages||{})){const version=badge.rankImageVersions?.[rank];if(path&&version)ASSET_CACHE_VERSIONS.set(path,version)}const games=(book.games||[]).map(g=>{if(g.type==='versepairs')return{...g,type:'matching'};if(g.type==='timeline')return{...g,type:'sequence'};return g});if(games.some((g,i)=>g.type!==(book.games||[])[i]?.type)){book.games=games;legacyUpdates.push(book)}return book}).sort((a,b)=>bibleOrder(a)-bibleOrder(b)||(a.sortOrder||0)-(b.sortOrder||0));if(legacyUpdates.length&&isContentAdmin()){await Promise.all(legacyUpdates.map(book=>updateDoc(doc(db,'books',book.id),cleanFirestoreData({games:book.games,updatedAt:serverTimestamp()}))))}await synchronizeUnlocks()}
-const nav=[['library','📖','Bibliothek'],['shop','🛍️','Shop'],['room','🏆','Pokalraum'],['profile','👤','Profil']];
+const nav=[['library','📖','Bibliothek'],['winter','❄️','Winterspiel<br><small style="font-size:.65rem;opacity:.72;font-weight:600">Ab 17. Dezember</small>'],['shop','🛍️','Shop'],['room','🏆','Pokalraum'],['profile','👤','Profil']];
 function isMainAdmin(){return user?.role==='admin'}
 function isContentAdmin(){return isMainAdmin()||user?.isContentAdmin===true}
 function roleLabel(){return isMainAdmin()?'Hauptadministrator':user?.isContentAdmin?'Inhaltsadministrator':'Benutzer'}
@@ -1298,7 +1298,26 @@ function showApp(){$('#auth').classList.add('hidden');$('#shell').classList.remo
 function userInitial(){const n=(user?.username||'?').trim();return user?.equippedShopImage?`<img class="top-profile-image" src="${displayAssetUrl(user.equippedShopImage)}" alt="Profilbild">`:esc(user?.equippedEmoji||(n[0]||'?').toUpperCase())}
 function notificationBadge(count){return count?`<span style="display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;margin-left:5px;border-radius:999px;background:#dc2626;color:white;font-size:.72rem;font-weight:900;line-height:1">${count}</span>`:''}
 function adminNotificationCount(){return ORDERS.filter(o=>o.status==='new').length+PASSWORD_RESET_REQUESTS.filter(r=>r.status==='new').length}
-function renderNav(){const arr=[...nav,...(isContentAdmin()?[['admin','🛡️',isMainAdmin()?'Admin':'Inhalte']]:[])];$('#desktop-nav').innerHTML='';$('#mobile-nav').innerHTML=arr.map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}"><div>${n[1]}</div>${n[2]}${n[0]==='admin'?notificationBadge(adminNotificationCount()):''}</button>`).join('');$('#app-topbar').innerHTML=`<div class="topbar-inner"><div class="top-brand"><img class="brand-logo top-brand-logo" src="assets/logo_bibel-halle.png" alt=""> Bibel-Halle <small style="font-size:.62rem;opacity:.7">v160</small></div><nav class="top-links">${arr.map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}">${n[1]} ${n[2]}${n[0]==='admin'?notificationBadge(adminNotificationCount()):''}</button>`).join('')}</nav><div class="top-coins">🪙 ${user.coins||0}</div><div class="top-user-initial ${user.equippedEmoji||user.equippedShopImage?'equipped-emoji':''}" title="${esc(user.username)}">${userInitial()}</div></div>`;document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;gameState=null;openBookId=null;window.scrollTo({top:0,left:0,behavior:'auto'});document.querySelector('.main')?.scrollTo?.({top:0,left:0,behavior:'auto'});renderNav();render()});updateChrome()}
+function renderNav(){const arr=[...nav,...(isContentAdmin()?[['admin','🛡️',isMainAdmin()?'Admin':'Inhalte']]:[])];$('#desktop-nav').innerHTML='';$('#mobile-nav').innerHTML=arr.map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}"><div>${n[1]}</div>${n[2]}${n[0]==='admin'?notificationBadge(adminNotificationCount()):''}</button>`).join('');$('#app-topbar').innerHTML=`<div class="topbar-inner"><div class="top-brand"><img class="brand-logo top-brand-logo" src="assets/logo_bibel-halle.png" alt=""> Bibel-Halle <small style="font-size:.62rem;opacity:.7">v160</small></div><nav class="top-links">${arr.map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}">${n[1]} ${n[2]}${n[0]==='admin'?notificationBadge(adminNotificationCount()):''}</button>`).join('')}</nav><div class="top-coins">🪙 ${user.coins||0}</div><div class="top-user-initial ${user.equippedEmoji||user.equippedShopImage?'equipped-emoji':''}" title="${esc(user.username)}">${userInitial()}</div></div>`;document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{
+  if(b.dataset.page==='winter'){
+    const now=new Date();
+    const available=new Date(now.getFullYear(),11,17);
+
+    if(now<available)return;
+
+    window.open('winterdorf/','_blank');
+    return;
+  }
+
+  page=b.dataset.page;
+  gameState=null;
+  openBookId=null;
+  window.scrollTo({top:0,left:0,behavior:'auto'});
+  document.querySelector('.main')?.scrollTo?.({top:0,left:0,behavior:'auto'});
+  renderNav();
+  render();
+});
+updateChrome()}
 function updateChrome(){$('#coin-chip').textContent=`🪙 ${user.coins||0} Coins`;$('#mobile-coins').textContent=`${user.coins||0} 🪙`}
 function head(icon,title,sub){return `<div class="page-head"><div class="ico">${icon}</div><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></div>`}
 function render(){updateChrome();if(page==='library')renderLibrary();if(page==='shop')renderShop();if(page==='room')renderRoom();if(page==='profile')renderProfile();if(page==='admin')renderAdmin();requestAnimationFrame(appendSiteImprint)}
