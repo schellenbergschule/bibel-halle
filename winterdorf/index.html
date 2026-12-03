@@ -206,7 +206,7 @@ const P={x:330,y:512,t:0,moving:false,face:'down',acc:0,side:1};
 const prints=[];
 
 function blocked(x,y){
-  if(x<24-OX||x>2576||y<235||y>975)return true;
+  if(x<24-OX||x>2576||y<252||y>975)return true;
   
   return blockers.some(b=>x>b.x1&&x<b.x2&&y>b.y1&&y<b.y2);
 }
