@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bibel-Halle">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Bibel-Halle v162</title>
+<title>Bibel-Halle v163</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
@@ -1472,7 +1472,7 @@ async function saveActiveAttempt(){if(!user||!gameState||activeAttemptSaveBusy)r
 async function returnFromGame(bookId){const test=gameState?.adminTest;gameState=null;if(test){page='admin';adminTab='game-tests';renderNav();renderAdmin()}else renderBook(bookId,'games')}async function leaveActiveGame(bookId){await saveActiveAttempt();returnFromGame(bookId)}
 function dodgeDayState(progress){const today=zurichDayKey(),same=progress?.dodgeDay===today;return{day:today,attempts:same?(Number(progress.dodgeAttempts)||0):0,best:same?(Number(progress.dodgeBestSeconds)||0):0}}
 function dodgeDailyFinished(progress){const d=dodgeDayState(progress);return d.attempts>=3||d.best>=180}
-function beginOrResumeGame(book,g){const key=activeAttemptKey(book.id,g.id),progress=user.gameProgress?.[key]||{};if(g.type==='emojidodge'&&dodgeDailyFinished(progress)){alert('Deine drei Versuche für heute sind aufgebraucht oder Gold wurde bereits erreicht. Morgen erhältst du drei neue Herzen.');return}if(g.type!=='emojidodge'&&completedToday(progress)){alert('Dieses Spiel wurde heute bereits abgeschlossen. Morgen kannst du es wieder spielen.');return}const saved=g.type==='emojidodge'?null:user.activeGameAttempts?.[key];if(saved&&saved.dayKey===zurichDayKey()){const elapsedMs=Number(saved.elapsedMs)||0;gameState={...saved,bookId:book.id,id:g.id,started:Date.now()-elapsedMs};delete gameState.elapsedMs;delete gameState.savedAt;delete gameState.dayKey}else{gameState={bookId:book.id,id:g.id,mistakes:0,started:Date.now()};saveActiveAttempt()}renderGame()}
+function beginOrResumeGame(book,g){const key=activeAttemptKey(book.id,g.id),progress=user.gameProgress?.[key]||{};if(g.type==='emojidodge'&&dodgeDailyFinished(progress)){alert('Deine drei Versuche für heute sind aufgebraucht oder Gold wurde bereits erreicht. Morgen erhältst du drei neue Herzen.');return}if(g.type!=='emojidodge'&&completedToday(progress)){alert('Dieses Spiel wurde heute bereits abgeschlossen. Morgen kannst du es wieder spielen.');return}const saved=g.type==='emojidodge'?null:user.activeGameAttempts?.[key];if(saved&&saved.dayKey===zurichDayKey()){const elapsedMs=Number(saved.elapsedMs)||0;gameState={...saved,bookId:book.id,id:g.id,started:Date.now()-elapsedMs};delete gameState.elapsedMs;delete gameState.savedAt;delete gameState.dayKey}else{gameState={bookId:book.id,id:g.id,mistakes:0,started:g.type==='emojidodge'?null:Date.now()};saveActiveAttempt()}renderGame()}
 setInterval(()=>{if(gameState)saveActiveAttempt()},5000);
 window.addEventListener('pagehide',()=>{if(gameState)saveActiveAttempt()});
 function gameRewardInfo(book,g){const badge=(book.badges||[]).find(b=>b.id===g.badgeId);if(!badge)return{badge:null,title:'Keine Abzeichen-Belohnung festgelegt',rank:'none',image:null,detail:''};const part=Math.max(1,+g.badgePart||1),rank=g.rewardMode==='part'?(user.badgeParts?.[badgeKey(book,badge,part)]?.rank||'none'):badgeRank(book,badge),detail=g.rewardMode==='part'?`Teil ${part} von ${Math.max(1,+badge.parts||1)}`:'Ganzes Abzeichen';return{badge,title:badge.title,rank,image:rank==='none'?rankImage(badge,'gold'):rankImage(badge,rank),detail}}
@@ -1522,7 +1522,7 @@ function activeEvaluationCriteria(g){if(['points','survival'].includes(inferredE
 function formatGameTime(sec){return`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`}
 function evaluationLiveText(g,sec){const criteria=activeEvaluationCriteria(g),parts=[];if(criteria.includes('points'))parts.push(`⭐ Punkte: ${g.type==='targetshot'?(gameState.targetScore||0):(gameState.dodgeScore||0)}`);if(criteria.includes('survival'))parts.push(`⏱️ Überlebt: ${formatGameTime(sec)}`);if(criteria.includes('time'))parts.push(`⏱️ Zeit: ${formatGameTime(sec)}`);if(criteria.includes('mistakes'))parts.push(`❌ Fehlversuche: ${gameState.mistakes||0}`);if(criteria.includes('percent'))parts.push(`✅ Richtig: ${currentPercent(g)} %`);return parts.join(' · ')}
 function evaluationResultText(g,pct,mistakes,time){const criteria=activeEvaluationCriteria(g),parts=[];if(criteria.includes('points'))parts.push(`${g.type==='targetshot'?(gameState.targetScore||0):(gameState.dodgeScore||0)} Punkte`);if(criteria.includes('survival'))parts.push(`${time} Sekunden überlebt`);if(criteria.includes('time'))parts.push(`${time} Sekunden`);if(criteria.includes('mistakes'))parts.push(`${mistakes} Fehler`);if(criteria.includes('percent'))parts.push(`${pct} % richtig`);return parts.join(' · ')}
-function updateGameEvaluationHud(){if(!gameState)return;const b=BOOKS.find(x=>x.id===gameState.bookId),g=b?.games?.find(x=>x.id===gameState.id),h=$('#game-evaluation-hud');if(!g||!h)return;const sec=Math.max(0,Math.floor((Date.now()-gameState.started)/1000));h.querySelector('.live').textContent=evaluationLiveText(g,sec)}
+function updateGameEvaluationHud(){if(!gameState)return;const b=BOOKS.find(x=>x.id===gameState.bookId),g=b?.games?.find(x=>x.id===gameState.id),h=$('#game-evaluation-hud');if(!g||!h)return;const waitingForDodgeStart=g.type==='emojidodge'&&!gameState.dodgeRunning;const sec=waitingForDodgeStart?0:Math.max(0,Math.floor((Date.now()-(Number(gameState.started)||Date.now()))/1000));h.querySelector('.live').textContent=evaluationLiveText(g,sec)}
 function addMistake(amount=1){gameState.mistakes=(Number(gameState.mistakes)||0)+amount;updateGameEvaluationHud();saveActiveAttempt()}
 function injectGameEvaluationHud(){applyCustomGameInstruction();if(!gameState||$('#game-evaluation-hud'))return;const b=BOOKS.find(x=>x.id===gameState.bookId),g=b?.games?.find(x=>x.id===gameState.id),back=$('#back-book');if(!g||!back)return;back.insertAdjacentHTML('afterend',`<div id="game-evaluation-hud" class="game-evaluation-hud"><div class="criteria">${gameState.adminTest?'<span class="test-flag">ADMIN-TEST</span>':''}<b>${inferredEvaluationMode(g)==='mistakes'?'Fehlversuche entscheiden über deine Medaille.':'Bewertung:'}</b> ${esc(evaluationCriteriaText(g))}</div><div class="live"></div></div>`);updateGameEvaluationHud()}
 
@@ -1632,7 +1632,7 @@ async function dodgeHit(book,g,seconds){
     close.onclick=()=>{
       $('#result-modal').classList.add('hidden');
       if(canRetry){
-        gameState={bookId:book.id,id:g.id,mistakes:0,started:Date.now(),adminTest:wasAdminTest};
+        gameState={bookId:book.id,id:g.id,mistakes:0,started:null,adminTest:wasAdminTest};
         renderEmojiDodge(book,g);
         injectGameEvaluationHud();
       }else{
