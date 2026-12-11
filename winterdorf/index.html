@@ -132,6 +132,15 @@ body.causes-hidden canvas{height:100%!important}
 body:not(.causes-hidden) #modalShade{padding-bottom:calc(var(--cause-menu-h,110px) + 12px)}
 body:not(.causes-hidden) #gameModal{max-height:calc(100vh - var(--cause-menu-h,110px) - 30px);max-height:calc(100dvh - var(--cause-menu-h,110px) - 30px)}
 @media (max-height:520px){body.modal-open #causePanel{display:none}body.modal-open:not(.causes-hidden) #modalShade{padding-bottom:16px}body.modal-open:not(.causes-hidden) #gameModal{max-height:calc(100vh - 30px);max-height:calc(100dvh - 30px)}}
+
+/* Wer spricht? Kleines Bild der Person (Ausschnitt aus dem Spielbild) */
+.spk{display:flex;align-items:center;gap:12px;margin:0 0 8px}.spk .eyebrow{margin:0!important}
+.av{width:58px;height:58px;flex:0 0 58px;border-radius:50%;border:3px solid #1f6b8b;background:#dceef5 center/cover no-repeat;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+@media (prefers-color-scheme:dark){.av{border-color:#7fc9e5;background-color:#183c50}}
+
+/* Auswahlaufgaben: nach dem Pruefen gesperrt, richtige Antwort markiert */
+.choice.locked{cursor:default}.choice.right{border-color:#2f7a58!important;background:#e2f5e8!important}.choice.wrong{border-color:#a12732!important;background:#fde8e8!important}
+@media (prefers-color-scheme:dark){.choice.right{background:#1d4a32!important}.choice.wrong{background:#4a1d24!important}}
 </style>
 </head>
 <body>
@@ -1435,8 +1444,42 @@ function renderCausePanel(){
 function saveGame(){gameState.player={x:P.x,y:P.y};localStorage.setItem(SAVE_KEY,JSON.stringify(gameState));renderCausePanel()}
 function loadGame(){try{const x=JSON.parse(localStorage.getItem(SAVE_KEY));if(x&&x.version===2){gameState=Object.assign(freshState(),x);P.x=x.player?.x??330;P.y=x.player?.y??512;return true}}catch(e){}return false}
 function applyProgress(){renderCausePanel();p=clamp(gameState.progress/100,0,1);sl.value=gameState.progress;autoCb.checked=false;window.__treeDimmer=gameState.dimmerValue||0;treeDimmer.value=window.__treeDimmer;$('#dimmerReadout').textContent=window.__treeDimmer+' %';dimmerPanel.hidden=true}
-function openModal(body){document.body.classList.add('modal-open');modal.innerHTML=body;shade.hidden=false;window.gameModalOpen=true;stick=null;Object.keys(keys).forEach(k=>keys[k]=false);setTimeout(()=>modal.querySelector('button,input')?.focus(),20)}
-function closeModal(){document.body.classList.remove('modal-open');shade.hidden=true;window.gameModalOpen=false;activeTask=null;attempts=0;window.__near=null;Object.keys(keys).forEach(k=>keys[k]=false)}
+/* Wer spricht? Kopf der Person als kleines Bild (Ausschnitt aus dem Spielbild) */
+const AVC={};
+const AV_PT={
+ guide:()=>({x:watchers[4].x+3,y:watchers[4].y,o:42}),
+ hut:()=>({x:HB.x,y:HB.y-11,o:40}),
+ wood:()=>({x:chp.x+6,y:chp.y,o:44,R:28}),
+ shovel:()=>({x:shv.x+shv.dir*5,y:shv.y,o:43,R:28}),
+ bench:()=>({x:BN.x,y:BN.y-11,o:40}),
+ dog:()=>({x:wk.x+wk.dir*4,y:wk.y,o:50}),
+ ice:()=>({x:skaters[0].x,y:skaters[0].y,o:37}),ice2:()=>({x:skaters[1].x,y:skaters[1].y,o:37}),ice3:()=>({x:skaters[2].x,y:skaters[2].y,o:37}),
+ ski:()=>({x:skiers[0].x,y:skiers[0].y,o:45,R:28}),ski2:()=>({x:skiers[1].x,y:skiers[1].y,o:45,R:28}),
+ group:()=>({x:talk[0].x,y:talk[0].y,o:45}),group2:()=>({x:talk[1].x,y:talk[1].y,o:45}),
+ child:()=>({x:sledders[0].px,y:sledders[0].py,o:sledders[0].pose==='sit'?32:37}),
+ grandpa:()=>bh.st==='in'||bh.st==='open'||bh.st==='close'?null:({x:bh.x+bh.dir*3,y:bh.y,o:45}),
+ school:()=>({x:fight[0].px,y:fight[0].py,o:37}),
+ tea:()=>mug.st==='in'||mug.st==='open'||mug.st==='close'?null:({x:mug.x+mug.dir*3,y:mug.y,o:45}),
+ angels:()=>({x:angels[0].x,y:angels[0].y,o:angels[0].st==='lie'||angels[0].st==='getup'?24:37}),
+ igloo:()=>({x:igK[0].x+igK[0].dir*4,y:igK[0].y,o:45}),
+ decorator:()=>{const h=dec.h;return{x:lerp(LX-30,LX-10*h/86,clamp(h/10,0,1)),y:LB-h+(h<=0?4:0),o:50,noLift:1}}
+};
+function speakerId(name){if(name==='Beim Weihnachtsbaum')return 'guide';for(const id in GAME_CONTENT.characters)if(GAME_CONTENT.characters[id].name===name)return id;return null}
+function decorateSpeaker(body){
+ const m=body.match(/^<p class="eyebrow">([^<]+)<\/p>/);if(!m)return body;const id=speakerId(m[1]);if(!id||!AV_PT[id])return body;
+ const av=`<span class="av" data-av="${id}" aria-hidden="true"${AVC[id]?` style="background-image:url(${AVC[id]})"`:''}></span>`;
+ return body.replace(m[0],`<div class="spk">${av}<p class="eyebrow">${m[1]}</p></div>`)
+}
+function grabAvatar(id){
+ let q;try{q=AV_PT[id]&&AV_PT[id]()}catch(e){q=null}if(!q||!isFinite(q.x)||!isFinite(q.y))return;
+ const R=q.R||25,ax=q.x,hy=q.y-(q.noLift?0:heightAt(q.x,q.y))-q.o;
+ const sx=(ax-camX)*S,sy=(hy-camY)*S,sr=R*S;
+ if(sx-sr<0||sy-sr<0||sx+sr>cv.width||sy+sr>cv.height)return;
+ try{const a=document.createElement('canvas');a.width=a.height=116;a.getContext('2d').drawImage(cv,sx-sr,sy-sr,2*sr,2*sr,0,0,116,116);AVC[id]=a.toDataURL()}catch(e){}
+}
+function fillAvatars(){window.__noP=false;const el=modal.querySelector('[data-av]');if(!el)return;const id=el.dataset.av;grabAvatar(id);if(AVC[id])el.style.backgroundImage=`url(${AVC[id]})`;else el.remove()}
+function openModal(body){body=decorateSpeaker(body);document.body.classList.add('modal-open');modal.innerHTML=body;if(modal.querySelector('[data-av]'))window.__noP=true;requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{if(window.__noP)fillAvatars()})));shade.hidden=false;window.gameModalOpen=true;stick=null;Object.keys(keys).forEach(k=>keys[k]=false);setTimeout(()=>modal.querySelector('button,input')?.focus(),20)}
+function closeModal(){document.body.classList.remove('modal-open');shade.hidden=true;window.gameModalOpen=false;window.__noP=false;activeTask=null;attempts=0;window.__near=null;Object.keys(keys).forEach(k=>keys[k]=false)}
 function btn(label,action,secondary=false){return `<button type="button" class="gBtn${secondary?' secondary':''}" data-act="${action}">${label}</button>`}
 function introHtml(){
  return `<p class="eyebrow">Weihnachtsmorgen im Winterdorf</p><div class="holly">❄ Der Morgen beginnt</div><h1 id="modalTitle">Was ist beim Dorfplatz los?</h1><p class="introLead">Viele Menschen stehen beim grossen Weihnachtsbaum. Doch die Lichter bleiben dunkel.</p><div class="treeCallout"><p>Geh zum Baum und frag nach, was geschehen ist. Vielleicht braucht dort jemand deine Hilfe.</p></div><p class="speechHint"><span class="speechLegend"><svg class="bubbleDemo" viewBox="0 0 64 54" aria-hidden="true"><path d="M10 5 H52 Q59 5 59 12 V31 Q59 38 52 38 H27 L13 50 L17 38 H11 Q5 38 5 31 V12 Q5 5 10 5 Z"/><text x="32" y="29" text-anchor="middle">?</text></svg><span><strong>Ein Fragezeichen zeigt:</strong> Hier kannst du jemanden ansprechen. Gehe nahe heran und drücke die Leertaste oder klicke auf die Sprechblase.</span></span></p><div class="gActions">${btn('Zum Dorfplatz','close')}</div>`
@@ -1464,7 +1507,9 @@ function pickTask(ch){
 }
 function taskHtml(ch){activeTask=pickTask(ch);attempts=0;const t=activeTask;let input=t.type==='choice'?`<div class="choiceList">${t.choices.map((x,i)=>`<label class="choice"><input type="radio" name="choice" value="${i}"><span>${x}</span></label>`).join('')}</div>`:`<div class="answerRow"><label for="answer">Ergebnis:</label><input class="answerInput" id="answer" inputmode="decimal" autocomplete="off"><span class="unit">${t.unit||''}</span></div>`;openModal(`<p class="eyebrow">${ch.name}</p><h2 id="modalTitle">Eine Aufgabe für eine Auskunft</h2><div class="taskBox"><p>${t.q}</p>${input}<div id="feedback"></div></div><div class="gActions">${btn('Antwort prüfen','check')}${btn('Gespräch beenden','close',true)}</div>`)}
 function taskCorrect(){const ch=GAME_CONTENT.characters[activeCharacter];gameState.used[activeCharacter]=[...(gameState.used[activeCharacter]||[]),activeTask.q].slice(-6);saveGame();showNarrative(ch)}
-function checkAnswer(){const t=activeTask;if(!t)return;let ok=false;if(t.type==='choice'){const s=modal.querySelector('input[name=choice]:checked');if(!s){setFeedback('Wähle zuerst eine Antwort.','bad');return}ok=Number(s.value)===t.a}else if(t.type==='text'){const v=normalizeText($('#answer').value);if(!v){setFeedback('Gib eine Antwort ein.','bad');return}ok=(t.answers||[t.a]).some(x=>normalizeText(x)===v)}else{const n=parseNumber($('#answer').value);if(!Number.isFinite(n)){setFeedback('Gib eine gültige Zahl oder einen Bruch ein.','bad');return}ok=Math.abs(n-t.a)<=(t.tol??1e-6)}if(ok){setFeedback('Richtig. Damit hast du dir die Auskunft verdient.','ok');setTimeout(taskCorrect,650);return}attempts++;if(attempts===1)setFeedback('Noch nicht. Hinweis: '+t.h[0],'bad');else if(attempts===2)setFeedback('Noch nicht. Zweiter Hinweis: '+t.h[1],'bad');else{setFeedback('Lösung: '+t.sol+' Du erhältst nun eine neue Variante.','bad');setTimeout(()=>taskHtml(GAME_CONTENT.characters[activeCharacter]),1800)}}
+function checkAnswer(){const t=activeTask;if(!t||t.over)return;let ok=false;if(t.type==='choice'){const s=modal.querySelector('input[name=choice]:checked');if(!s){setFeedback('Wähle zuerst eine Antwort.','bad');return}ok=Number(s.value)===t.a;lockChoice(t,Number(s.value));if(!ok){choiceWrong(t);return}}else if(t.type==='text'){const v=normalizeText($('#answer').value);if(!v){setFeedback('Gib eine Antwort ein.','bad');return}ok=(t.answers||[t.a]).some(x=>normalizeText(x)===v)}else{const n=parseNumber($('#answer').value);if(!Number.isFinite(n)){setFeedback('Gib eine gültige Zahl oder einen Bruch ein.','bad');return}ok=Math.abs(n-t.a)<=(t.tol??1e-6)}if(ok){setFeedback('Richtig. Damit hast du dir die Auskunft verdient.','ok');setTimeout(taskCorrect,650);return}attempts++;if(attempts===1)setFeedback('Noch nicht. Hinweis: '+t.h[0],'bad');else if(attempts===2)setFeedback('Noch nicht. Zweiter Hinweis: '+t.h[1],'bad');else{setFeedback('Lösung: '+t.sol+' Du erhältst nun eine neue Variante.','bad');setTimeout(()=>taskHtml(GAME_CONTENT.characters[activeCharacter]),1800)}}
+function lockChoice(t,picked){t.over=true;modal.querySelectorAll('input[name=choice]').forEach(r=>{r.disabled=true;const l=r.closest('.choice');if(!l)return;l.classList.add('locked');const v=Number(r.value);if(v===t.a)l.classList.add('right');else if(v===picked)l.classList.add('wrong')})}
+function choiceWrong(t){setFeedback('Leider falsch. Richtig wäre: «'+String(t.choices[t.a]).replace(/[.!?]$/,'')+'». '+t.sol+' Weiter geht es mit einer neuen Aufgabe.','bad');const g=modal.querySelector('.gActions');if(g)g.innerHTML=btn('Neue Aufgabe','newtask')+btn('Gespräch beenden','close',true)}
 function setFeedback(x,c){const f=$('#feedback');f.className='feedback '+c;f.textContent=x}
 function completeMain(id){if(!gameState.completedMain.includes(id)){gameState.completedMain.push(id);gameState.progress=Math.min(80,gameState.completedMain.length*10);applyProgress();saveGame()}}
 function showNarrative(ch){let text='',advance=false;if(ch.kind==='main'){completeMain(activeCharacter);text=ch.success}else if(ch.kind==='child'){gameState.childInterviewed=true;text='Vor ein paar Nächten habe ich mit meinem Grossvater Sterne beobachtet. Wir hatten ein Teleskop dabei. Zuerst war es viel zu hell, doch Grossvater hat sich darum gekümmert. Frag ihn doch einmal, vielleicht erinnert er sich.'}else if(ch.kind==='grandpa'){if(gameState.completedMain.length===8&&gameState.childInterviewed&&gameState.grandpaIdentified){if(!gameState.grandpaSolved){gameState.grandpaSolved=true;gameState.progress=90;gameState.dimmerUnlocked=true;advance=true}text='Jetzt erinnere ich mich! Beim Sternebeobachten war die Lichterkette zu hell. Darum stellte ich den Dimmer auf 0 Prozent und vergass ihn. Die Kette ist nicht kaputt. Geh jetzt direkt zum WEIHNACHTSBAUM, nicht zur Person daneben. Am Baum kannst du den Dimmer bedienen!'}else{text='Die Vögel finden unter der Schneedecke kaum Futter. Darum komme ich jeden Morgen hierher. Auf Weihnachten freue ich mich besonders, wenn mein Enkel dabei ist.'}}else{if(!gameState.completedSide.includes(activeCharacter))gameState.completedSide.push(activeCharacter);text=ch.side}const allNotice=ch.kind==='main'&&gameState.completedMain.length===8&&!gameState.allCausesNotice;if(allNotice){gameState.allCausesNotice=true;text+="<div class='treeCallout'><strong>Alle möglichen Ursachen sind nun geprüft und ausgeschlossen.</strong><br>Sprich jetzt noch einmal mit der Person beim Weihnachtsbaum. Dort erhältst du den nächsten Hinweis.</div>"}saveGame();applyProgress();openModal(`<p class="eyebrow">${ch.name}</p><h2 id="modalTitle">${ch.kind==='main'?'Eine Spur ist geklärt':'Eine winterliche Begegnung'}</h2><div>${text}</div>${advance?'<p class="treeCallout"><strong>Jetzt direkt zum WEIHNACHTSBAUM gehen.</strong> Nicht die Person daneben ansprechen. Beim Baum erscheint der Dimmer.</p>':''}<div class="gActions">${btn('Weiter','close')}</div>`)}
@@ -1480,7 +1525,7 @@ function openGuide(){
 }
 function interact(id){if(window.gameModalOpen)return;if(!gameState.guideBriefed&&id!=='guide'){toast('Geh zuerst zur Person beim Weihnachtsbaum.');return}if(id==='guide'){openGuide();return}if(id==='tree'){if(gameState.dimmerUnlocked){dimmerPanel.classList.remove('done');$('#dimmerMessage').innerHTML='<strong>Du bist beim Weihnachtsbaum.</strong> Ziehe den Dimmer auf 100 %, damit die Lichterkette wieder leuchtet.';dimmerPanel.hidden=false}else openGuide();return}const ch=GAME_CONTENT.characters[id];activeCharacter=id;if(ch.kind==='main'&&gameState.completedMain.includes(id)){openModal(`<p class="eyebrow">${ch.name}</p><h2 id="modalTitle">Bereits geprüft</h2><p>${ch.success}</p><div class="gActions">${btn('Weiter','close')}</div>`);return}if(ch.kind==='child'&&gameState.childInterviewed){openModal(`<p class="eyebrow">${ch.name}</p><h2 id="modalTitle">Die Nacht mit dem Teleskop</h2><p>Mein Grossvater musste damals etwas gegen das helle Licht unternehmen. Frag ihn doch einmal.</p><div class="gActions">${btn('Weiter','close')}</div>`);return}if(ch.kind==='grandpa'&&gameState.grandpaSolved){showNarrative(ch);return}taskHtml(ch)}
 const POINTS={
- guide:()=>({x:970,y:585}),tree:()=>({x:900,y:560}),hut:()=>({x:-190,y:649}),wood:()=>({x:chp.x,y:chp.y}),shovel:()=>({x:shv.x,y:shv.y}),bench:()=>({x:1415,y:700}),dog:()=>({x:wk.x,y:wk.y}),ice:()=>({x:skaters[0].x,y:skaters[0].y}),ice2:()=>({x:skaters[1].x,y:skaters[1].y}),ice3:()=>({x:skaters[2].x,y:skaters[2].y}),ski:()=>({x:skiers[0].x,y:skiers[0].y}),group:()=>({x:talk[0].x,y:talk[0].y}),child:()=>({x:sledders[0].sx,y:sledders[0].sy}),grandpa:()=>({x:bh.x,y:bh.y}),school:()=>({x:200,y:450}),tea:()=>({x:mug.x,y:mug.y}),angels:()=>({x:angels[0].x,y:angels[0].y}),igloo:()=>({x:350,y:720}),ski2:()=>({x:skiers[1].x,y:skiers[1].y}),group2:()=>({x:talk[1].x,y:talk[1].y}),decorator:()=>({x:LX,y:LB})};
+ guide:()=>({x:970,y:585}),tree:()=>({x:900,y:560}),hut:()=>({x:-190,y:649}),wood:()=>({x:chp.x,y:chp.y}),shovel:()=>({x:shv.x,y:shv.y}),bench:()=>({x:BN.x,y:BN.y-11}),dog:()=>({x:wk.x,y:wk.y}),ice:()=>({x:skaters[0].x,y:skaters[0].y}),ice2:()=>({x:skaters[1].x,y:skaters[1].y}),ice3:()=>({x:skaters[2].x,y:skaters[2].y}),ski:()=>({x:skiers[0].x,y:skiers[0].y}),group:()=>({x:talk[0].x,y:talk[0].y}),child:()=>({x:sledders[0].sx,y:sledders[0].sy}),grandpa:()=>({x:bh.x,y:bh.y}),school:()=>({x:200,y:450}),tea:()=>({x:mug.x,y:mug.y}),angels:()=>({x:angels[0].x,y:angels[0].y}),igloo:()=>({x:350,y:720}),ski2:()=>({x:skiers[1].x,y:skiers[1].y}),group2:()=>({x:talk[1].x,y:talk[1].y}),decorator:()=>({x:LX,y:LB})};
 function nearestPoint(){let best=null,bd=92;for(const [id,get] of Object.entries(POINTS)){if(!gameState.guideBriefed&&id!=='guide')continue;if(id==='tree'&&!gameState.dimmerUnlocked)continue;const q=get(),d=Math.hypot(P.x-q.x,P.y-q.y);if(d<bd){bd=d;best={id,...q}}}return best}
 function interactionLabel(id){
  const special={guide:'Person beim Weihnachtsbaum',tree:'Weihnachtsbaum'};
@@ -1496,7 +1541,7 @@ function drawGameOverlayWorld(){
  ctx.shadowBlur=0;ctx.fillStyle='#123f57';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('?  '+label,0,-4,tw-18);ctx.restore()
 }
 function completeGame(){if(gameState.gameCompleted)return;setTimeout(startFinale,2600);gameState.gameCompleted=true;window.opener?.postMessage({source:'bibelhalle-winterdorf',type:'GAME_COMPLETED',gameId:'winterdorf'},window.location.origin);gameState.progress=100;gameState.dimmerValue=100;p=1;sl.value=100;saveGame();dimmerPanel.hidden=false;dimmerPanel.classList.add('done');$('#dimmerMessage').innerHTML='<strong>Geschafft!</strong> Die Lichterkette war nicht kaputt, sondern nur heruntergedimmt. Der Weihnachtsbaum leuchtet wieder. Die Feier kann beginnen!'}
-modal.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;const x=a.dataset.act;if(x==='close')closeModal();else if(x==='continue'){loadGame();applyProgress();closeModal()}else if(x==='new'){localStorage.removeItem(SAVE_KEY);if(FIN.on){location.reload();return}gameState=freshState();P.x=330;P.y=512;applyProgress();openModal(introHtml())}else if(x==='intro')openModal(introHtml());else if(x==='mission'){gameState.guideBriefed=false;openGuide()}else if(x==='check')checkAnswer()});
+modal.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;const x=a.dataset.act;if(x==='close')closeModal();else if(x==='continue'){loadGame();applyProgress();closeModal()}else if(x==='new'){localStorage.removeItem(SAVE_KEY);if(FIN.on){location.reload();return}gameState=freshState();P.x=330;P.y=512;applyProgress();openModal(introHtml())}else if(x==='intro')openModal(introHtml());else if(x==='mission'){gameState.guideBriefed=false;openGuide()}else if(x==='check')checkAnswer();else if(x==='newtask')taskHtml(GAME_CONTENT.characters[activeCharacter])});
 modal.addEventListener('keydown',e=>{if(e.key==='Enter'&&activeTask){e.preventDefault();checkAnswer()}});
 function resolveNearbyInteraction(){
  if(window.gameModalOpen)return false;
@@ -1801,7 +1846,7 @@ function frame(now){
   ctx.drawImage(ground,-OX,0);
   for(const f of prints){const fy=f.y-heightAt(f.x,f.y);ctx.fillStyle=(f.ice?'rgba(255,255,255,':'rgba(110,135,180,')+(.5*(1-f.age/45)).toFixed(3)+')';ctx.beginPath();ctx.ellipse(f.x,fy,f.rn?1.4:f.sm?1.7:3,f.rn?7:f.sm?2.3:5.5,f.a-Math.PI/2,0,7);ctx.fill()}
   lights.length=0;skUpdate(dt);slUpdate(dt);aniUpdate(dt);shovStep(dt);chopStep(dt);skiStep(dt);angStep(dt);finStep(dt);
-  const list=objs.concat([{y:P.y,d:c=>{c.save();c.translate(0,-heightAt(P.x,P.y));drawPlayer(c);c.restore()}}]).sort((a,b)=>a.y-b.y);
+  const list=objs.concat([{y:P.y,d:c=>{if(window.__noP)return;c.save();c.translate(0,-heightAt(P.x,P.y));drawPlayer(c);c.restore()}}]).sort((a,b)=>a.y-b.y);
   for(const o of list)o.d(ctx);smokeStep(dt);birdStep(dt);yardStep(dt);walkStep(dt);mugStep(dt);decStep(dt);talkStep(dt);bhStep(dt);sfxTick(dt);hutStep(dt);igStep(dt);
   ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='multiply';
   ctx.fillStyle=`rgb(${lerp(255,62,p)|0},${lerp(255,80,p)|0},${lerp(255,140,p)|0})`;ctx.fillRect(0,0,cv.width,cv.height);
@@ -1823,7 +1868,7 @@ function frame(now){
   ctx.setTransform(1,0,0,1,0,0);
   const vg=ctx.createRadialGradient(cv.width/2,cv.height/2,cv.height*.4,cv.width/2,cv.height/2,cv.height*.95);
   vg.addColorStop(0,'rgba(10,20,50,0)');vg.addColorStop(1,`rgba(10,20,50,${.15+p*.4})`);ctx.fillStyle=vg;ctx.fillRect(0,0,cv.width,cv.height);
-  snowStep(dt);drawSnow();drawGameOverlayWorld();
+  snowStep(dt);if(!window.__noP)drawSnow();drawGameOverlayWorld();
   requestAnimationFrame(frame);
 }
 buildGround();resize();requestAnimationFrame(frame);
