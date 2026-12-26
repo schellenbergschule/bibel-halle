@@ -1,4 +1,4 @@
-const CACHE_NAME = "bibel-halle-v162";
+const CACHE_NAME = "bibel-halle-v168";
 
 const APP_FILES = [
   "./",
